@@ -552,7 +552,7 @@ priv fn app_recorder_key(mut st: LauncherState, mut vs: LauncherViewState, host:
         app_recorder_back(mut st, host)
     } else if key == KEY_RETURN && bare {
         if st.overlay.actions.rec.pending is .Some(owner) {
-            app_recorder_bind(mut st, mut vs, host, owner.mac_keycode, owner.mods, owner.label.clone(), owner.key.len() > 0, now_ns)
+            app_recorder_bind(mut st, mut vs, host, owner.mac_keycode, owner.mods, portable_hotkey_label(owner.mods, owner.label), owner.key.len() > 0, now_ns)
         } else {
             app_recorder_close(mut st, host)
         }

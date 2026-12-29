@@ -174,12 +174,24 @@ priv fn normalize_hotkey_label(label: str) -> str {
     }
 }
 
-/// Persist the portable modifier mask. Only use the star when the configured
-/// remap is active and can actually generate this chord.
+/// How a stored label reads now. On macOS the star stands for exactly what the active Hyperkey remap
+/// sends, so with Include Shift on `✦⇧K` reads `✦K`; a `⌃⌥⌘` chord it can't send is spelled out.
 priv fn app_hotkey_label(st: LauncherState, label: str) -> str {
     let normalized = normalize_hotkey_label(label)
-    if st.platform.is_macos() && normalized.starts_with("✦") && (!st.overrides.hyperkey.enabled || st.panel.hyperkey_status != HyperkeyStatus.Active || (st.overrides.hyperkey.shift && !normalized.starts_with("✦⇧"))) {
-        return "⌃⌥⌘${normalized[3..normalized.len()]}"
+    if !st.platform.is_macos() || !normalized.starts_with("✦") { return normalized }
+    let hyper = st.overrides.hyperkey
+    let active = hyper.enabled && st.panel.hyperkey_status == HyperkeyStatus.Active
+    if active && !hyper.shift { return normalized }
+    if active && normalized.starts_with("✦⇧") { return "✦${normalized[6..normalized.len()]}" }
+    "⌃⌥⌘${normalized[3..normalized.len()]}"
+}
+
+/// Undo `app_hotkey_label` before saving: a star label whose chord holds Shift gets its `⇧` back, so
+/// the stored label stays right when Include Shift changes.
+priv fn portable_hotkey_label(mods: u32, label: str) -> str {
+    let normalized = normalize_hotkey_label(label)
+    if (mods & MOD_SHIFT) != 0 && normalized.starts_with("✦") && !normalized.starts_with("✦⇧") {
+        return "✦⇧${normalized[3..normalized.len()]}"
     }
     normalized
 }

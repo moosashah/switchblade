@@ -324,7 +324,9 @@ test "physical Hyper with either Shift setting records, releases, cancels and tr
                     st.overrides.hyperkey = HyperkeyConfig { enabled: true, key: source, shift }
                     st.panel.hyperkey_status = HyperkeyStatus.Active
                     let mods = if shift { MOD_HYPER | MOD_SHIFT } else { MOD_HYPER }
-                    let caps = if shift { "✦⇧" } else { "✦" }
+                    // The star already includes ⇧ when Hyper sends it; the saved label keeps both.
+                    let caps = "✦"
+                    let stored = if shift { "✦⇧O" } else { "✦O" }
                     let key = "app:/Applications/Orbit.app"
                     app_open_hotkey_recorder(mut st, host, key, "Orbit")
                     rec_key(mut st, mut vs, host, KEY_F18.to_i32(), 79, 0, 10)
@@ -337,7 +339,7 @@ test "physical Hyper with either Shift setting records, releases, cancels and tr
                     // No printable scalar: use the physical O key.
                     rec_key(mut st, mut vs, host, 0, 31, mods, 14)
                     assert !st.overlay.actions.open && !st.overlay.actions.rec.suspended
-                    assert OverrideStore.get_hotkey(st.overrides, key) is .Some(old) && old.label == "${caps}O" && old.mods == mods && old.mac_keycode == 31
+                    assert OverrideStore.get_hotkey(st.overrides, key) is .Some(old) && old.label == stored && old.mods == mods && old.mac_keycode == 31
                     OverrideStore.set_hotkey(mut st.overrides, "cmd:clipboard", 9, MOD_CMD | MOD_SHIFT, "⌘⇧V")
                     let original = OverrideStore.encode_tsv(st.overrides)
                     st.catalog.missing_hotkey_apps = [key.clone()]
@@ -371,7 +373,7 @@ test "physical Hyper with either Shift setting records, releases, cancels and tr
                     assert !st.overlay.actions.open && !st.overlay.actions.rec.suspended
                     st.overrides = OverrideStore.decode_tsv(OverrideStore.encode_tsv(st.overrides))
                     assert st.overrides.hyperkey.key == source && st.overrides.hyperkey.shift == shift
-                    assert st.overrides.hotkeys.len() == 1 && st.overrides.hotkeys[0].key == "cmd:clipboard"
+                    assert st.overrides.hotkeys.len() == 1 && st.overrides.hotkeys[0].key == "cmd:clipboard" && st.overrides.hotkeys[0].label == stored
                     assert OverrideStore.find_hotkey_key(st.overrides, 31, mods) is .Some(k) && k == "cmd:clipboard"
                     assert OverrideStore.find_hotkey_key(st.overrides, 9, MOD_CMD | MOD_SHIFT) is .None
                     st.visible = false
@@ -381,6 +383,26 @@ test "physical Hyper with either Shift setting records, releases, cancels and tr
             }
         }
     }
+}
+
+test "the star reads as exactly what Hyper sends, and a chord it can't send is spelled out" {
+    let st = rec_launcher()
+    st.platform = Platform.MacOS
+    st.overrides.hyperkey = HyperkeyConfig { enabled: true, shift: true }
+    st.panel.hyperkey_status = HyperkeyStatus.Active
+    assert app_hotkey_label(st, "✦⇧J") == "✦J" && app_hotkey_label(st, "⌃⌥⌘⇧J") == "✦J" && app_hotkey_label(st, "✦⇧←") == "✦←"
+    assert app_hotkey_label(st, "✦J") == "⌃⌥⌘J" && app_hotkey_label(st, "⌘⇧V") == "⌘⇧V"
+    st.overrides.hyperkey.shift = false
+    assert app_hotkey_label(st, "✦⇧J") == "✦⇧J" && app_hotkey_label(st, "✦J") == "✦J"
+    st.overrides.hyperkey.shift = true
+    st.panel.hyperkey_status = HyperkeyStatus.NeedsAccessibility
+    assert app_hotkey_label(st, "✦⇧J") == "⌃⌥⌘⇧J"
+    for other in [Platform.Linux, Platform.Windows] {
+        st.platform = other
+        assert app_hotkey_label(st, "✦⇧J") == "✦⇧J"
+    }
+    assert portable_hotkey_label(MOD_HYPER | MOD_SHIFT, "✦J") == "✦⇧J" && portable_hotkey_label(MOD_HYPER | MOD_SHIFT, "✦⇧J") == "✦⇧J"
+    assert portable_hotkey_label(MOD_HYPER, "✦J") == "✦J" && portable_hotkey_label(MOD_CMD | MOD_SHIFT, "⌘⇧V") == "⌘⇧V"
 }
 
 test "inactive Hyper displays ordinary modifiers, summon is protected and stale confirmations cannot steal" {
